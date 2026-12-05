@@ -1096,4 +1096,126 @@ class DataStore:
 
         return dist_meters * self._GEO_UNIT_FACTORS[unit]
 
+    # ------------------ Sorted Sets ------------------ #
+
+    def zadd(self, key: str, mapping: Dict[str, float]) -> int:
+        """
+        Adds or updates members with scores in a sorted set stored at key.
+        Returns the number of new elements added (not including updated elements).
+        """
+        entry = self._get_entry(key)
+        if entry is None:
+            zmap = {str(m): float(s) for m, s in mapping.items()}
+            self._maybe_evict(key)
+            self._data[key] = StoreEntry(zmap, "zset")
+            return len(zmap)
+
+        if entry.data_type != "zset":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+
+        added = 0
+        for member, score in mapping.items():
+            m_str = str(member)
+            if m_str not in entry.value:
+                added += 1
+            entry.value[m_str] = float(score)
+        return added
+
+    def zrem(self, key: str, *members: str) -> int:
+        """Removes the specified members from the sorted set stored at key."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return 0
+        if entry.data_type != "zset":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+
+        removed = 0
+        for m in members:
+            if m in entry.value:
+                del entry.value[m]
+                removed += 1
+        return removed
+
+    def zscore(self, key: str, member: str) -> Optional[float]:
+        """Returns the score of member in the sorted set at key, or None if missing."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return None
+        if entry.data_type != "zset":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        return entry.value.get(member)
+
+    def zcard(self, key: str) -> int:
+        """Returns the sorted set cardinality (number of elements) of the sorted set at key."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return 0
+        if entry.data_type != "zset":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        return len(entry.value)
+
+    def _sorted_zset_items(self, zmap: Dict[str, float]) -> List[Tuple[str, float]]:
+        return sorted(zmap.items(), key=lambda kv: (kv[1], kv[0]))
+
+    def zrank(self, key: str, member: str) -> Optional[int]:
+        """Returns the 0-based rank of member in sorted set ordered from low to high score."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return None
+        if entry.data_type != "zset":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        if member not in entry.value:
+            return None
+        ordered = self._sorted_zset_items(entry.value)
+        for idx, (m, _) in enumerate(ordered):
+            if m == member:
+                return idx
+        return None
+
+    def zincrby(self, key: str, increment: float, member: str) -> float:
+        """Increments the score of member in the sorted set stored at key by increment."""
+        entry = self._get_entry(key)
+        if entry is None:
+            new_score = float(increment)
+            self._maybe_evict(key)
+            self._data[key] = StoreEntry({member: new_score}, "zset")
+            return new_score
+        if entry.data_type != "zset":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        new_score = entry.value.get(member, 0.0) + float(increment)
+        entry.value[member] = new_score
+        return new_score
+
+    def zrange(self, key: str, start: int, stop: int, withscores: bool = False) -> List[Any]:
+        """
+        Returns the specified range of elements in the sorted set stored at key.
+        Ordered by score ascending, then lexicographically.
+        """
+        entry = self._get_entry(key)
+        if entry is None:
+            return []
+        if entry.data_type != "zset":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+
+        ordered = self._sorted_zset_items(entry.value)
+        length = len(ordered)
+        if length == 0:
+            return []
+
+        if start < 0:
+            start = max(length + start, 0)
+        if stop < 0:
+            stop = length + stop
+        if start > stop or start >= length or stop < 0:
+            return []
+
+        sliced = ordered[start : stop + 1]
+        if withscores:
+            result: List[Any] = []
+            for m, s in sliced:
+                result.append(m)
+                result.append(s)
+            return result
+        return [m for m, _ in sliced]
+
 

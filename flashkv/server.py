@@ -489,6 +489,61 @@ class FlashKVServer:
             elif cmd == "VLIST":
                 return encode_bulk_string(json.dumps(self.vectors.list_indexes()))
 
+            # ---------------- Sorted Sets ---------------- #
+            elif cmd == "ZADD":
+                if len(args) < 3 or (len(args) - 1) % 2 != 0:
+                    return encode_error("wrong number of arguments for 'zadd' command")
+                key = args[0]
+                mapping: Dict[str, float] = {}
+                for i in range(1, len(args), 2):
+                    mapping[args[i + 1]] = float(args[i])
+                added = self.store.zadd(key, mapping)
+                if self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_int(added)
+
+            elif cmd == "ZREM":
+                if len(args) < 2:
+                    return encode_error("wrong number of arguments for 'zrem' command")
+                removed = self.store.zrem(args[0], *args[1:])
+                if removed > 0 and self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_int(removed)
+
+            elif cmd == "ZSCORE":
+                if len(args) != 2:
+                    return encode_error("wrong number of arguments for 'zscore' command")
+                score = self.store.zscore(args[0], args[1])
+                return encode_bulk_string(str(score) if score is not None else None)
+
+            elif cmd == "ZCARD":
+                if len(args) != 1:
+                    return encode_error("wrong number of arguments for 'zcard' command")
+                return encode_int(self.store.zcard(args[0]))
+
+            elif cmd == "ZRANK":
+                if len(args) != 2:
+                    return encode_error("wrong number of arguments for 'zrank' command")
+                rank = self.store.zrank(args[0], args[1])
+                if rank is None:
+                    return encode_bulk_string(None)
+                return encode_int(rank)
+
+            elif cmd == "ZINCRBY":
+                if len(args) != 3:
+                    return encode_error("wrong number of arguments for 'zincrby' command")
+                new_score = self.store.zincrby(args[0], float(args[1]), args[2])
+                if self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_bulk_string(str(new_score))
+
+            elif cmd == "ZRANGE":
+                if len(args) not in (3, 4):
+                    return encode_error("wrong number of arguments for 'zrange' command")
+                withscores = len(args) == 4 and args[3].upper() == "WITHSCORES"
+                items = self.store.zrange(args[0], int(args[1]), int(args[2]), withscores=withscores)
+                return encode_array([str(x) for x in items])
+
             # ---------------- AOF Management ---------------- #
             elif cmd == "BGREWRITEAOF":
                 success = self.aof.rewrite(self.dump_state_for_aof)
