@@ -544,6 +544,33 @@ class FlashKVServer:
                 items = self.store.zrange(args[0], int(args[1]), int(args[2]), withscores=withscores)
                 return encode_array([str(x) for x in items])
 
+            elif cmd == "ZREVRANGE":
+                if len(args) not in (3, 4):
+                    return encode_error("wrong number of arguments for 'zrevrange' command")
+                withscores = len(args) == 4 and args[3].upper() == "WITHSCORES"
+                items = self.store.zrevrange(args[0], int(args[1]), int(args[2]), withscores=withscores)
+                return encode_array([str(x) for x in items])
+
+            elif cmd == "ZRANGEBYSCORE":
+                if len(args) not in (3, 4):
+                    return encode_error("wrong number of arguments for 'zrangebyscore' command")
+                withscores = len(args) == 4 and args[3].upper() == "WITHSCORES"
+                items = self.store.zrangebyscore(args[0], args[1], args[2], withscores=withscores)
+                return encode_array([str(x) for x in items])
+
+            elif cmd == "ZCOUNT":
+                if len(args) != 3:
+                    return encode_error("wrong number of arguments for 'zcount' command")
+                return encode_int(self.store.zcount(args[0], args[1], args[2]))
+
+            elif cmd == "ZREMRANGEBYSCORE":
+                if len(args) != 3:
+                    return encode_error("wrong number of arguments for 'zremrangebyscore' command")
+                removed = self.store.zremrangebyscore(args[0], args[1], args[2])
+                if removed > 0 and self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_int(removed)
+
             # ---------------- AOF Management ---------------- #
             elif cmd == "BGREWRITEAOF":
                 success = self.aof.rewrite(self.dump_state_for_aof)

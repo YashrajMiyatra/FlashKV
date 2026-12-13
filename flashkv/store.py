@@ -1198,6 +1198,11 @@ class DataStore:
             raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
 
         ordered = self._sorted_zset_items(entry.value)
+        return self._slice_zset(ordered, start, stop, withscores=withscores)
+
+    def _slice_zset(
+        self, ordered: List[Tuple[str, float]], start: int, stop: int, withscores: bool = False
+    ) -> List[Any]:
         length = len(ordered)
         if length == 0:
             return []
@@ -1217,5 +1222,91 @@ class DataStore:
                 result.append(s)
             return result
         return [m for m, _ in sliced]
+
+    def _parse_score_bound(self, bound: Any) -> Tuple[float, bool]:
+        """Parses Redis score bound (e.g. '-inf', '+inf', '10', '(10') -> (value, exclusive)."""
+        if isinstance(bound, (int, float)):
+            return float(bound), False
+        s = str(bound).strip()
+        exclusive = s.startswith("(")
+        if exclusive:
+            s = s[1:]
+        low = s.lower()
+        if low in ("-inf", "-infinity"):
+            return float("-inf"), exclusive
+        if low in ("inf", "+inf", "infinity", "+infinity"):
+            return float("inf"), exclusive
+        return float(s), exclusive
+
+    def _in_score_range(self, score: float, min_bound: Any, max_bound: Any) -> bool:
+        lo, lo_ex = self._parse_score_bound(min_bound)
+        hi, hi_ex = self._parse_score_bound(max_bound)
+        if lo_ex and score <= lo:
+            return False
+        if not lo_ex and score < lo:
+            return False
+        if hi_ex and score >= hi:
+            return False
+        if not hi_ex and score > hi:
+            return False
+        return True
+
+    def zrevrange(self, key: str, start: int, stop: int, withscores: bool = False) -> List[Any]:
+        """Returns elements in sorted set at key ordered from highest score to lowest."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return []
+        if entry.data_type != "zset":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+
+        ordered = list(reversed(self._sorted_zset_items(entry.value)))
+        return self._slice_zset(ordered, start, stop, withscores=withscores)
+
+    def zrangebyscore(
+        self, key: str, min_score: Any, max_score: Any, withscores: bool = False
+    ) -> List[Any]:
+        """Returns all elements in sorted set at key with score between min_score and max_score."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return []
+        if entry.data_type != "zset":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+
+        ordered = [
+            (m, s)
+            for m, s in self._sorted_zset_items(entry.value)
+            if self._in_score_range(s, min_score, max_score)
+        ]
+        if withscores:
+            out: List[Any] = []
+            for m, s in ordered:
+                out.append(m)
+                out.append(s)
+            return out
+        return [m for m, _ in ordered]
+
+    def zcount(self, key: str, min_score: Any, max_score: Any) -> int:
+        """Returns number of elements in sorted set at key with score within [min_score, max_score]."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return 0
+        if entry.data_type != "zset":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        return sum(1 for s in entry.value.values() if self._in_score_range(s, min_score, max_score))
+
+    def zremrangebyscore(self, key: str, min_score: Any, max_score: Any) -> int:
+        """Removes all elements in sorted set at key with score between min_score and max_score."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return 0
+        if entry.data_type != "zset":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+
+        to_remove = [
+            m for m, s in entry.value.items() if self._in_score_range(s, min_score, max_score)
+        ]
+        for m in to_remove:
+            del entry.value[m]
+        return len(to_remove)
 
 
