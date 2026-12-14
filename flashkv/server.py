@@ -22,6 +22,7 @@ from .protocol import (
 )
 from .store import DataStore
 from .vector import VectorManager
+from .pubsub import PubSubBroker
 
 MUTATING_COMMANDS = {
     "SET", "DEL", "EXPIRE", "PEXPIRE", "PERSIST", "INCR", "DECR", "INCRBY", "DECRBY",
@@ -42,6 +43,7 @@ class FlashKVServer:
         self.port = port
         self.store = DataStore()
         self.vectors = VectorManager()
+        self.pubsub = PubSubBroker()
         self.aof = AOFManager(filepath=aof_path, enabled=enable_aof)
 
         self.start_time = time.time()
@@ -570,6 +572,31 @@ class FlashKVServer:
                 if removed > 0 and self.aof.enabled:
                     self.aof.append_command(parts)
                 return encode_int(removed)
+
+            # ---------------- Pub/Sub ---------------- #
+            elif cmd == "PUBLISH":
+                if len(args) != 2:
+                    return encode_error("wrong number of arguments for 'publish' command")
+                delivered = self.pubsub.publish(args[0], args[1])
+                return encode_int(delivered)
+
+            elif cmd == "PUBSUB":
+                if not args:
+                    return encode_error("wrong number of arguments for 'pubsub' command")
+                subcmd = args[0].upper()
+                if subcmd == "CHANNELS":
+                    pattern = args[1] if len(args) > 1 else "*"
+                    return encode_array(self.pubsub.channels(pattern))
+                elif subcmd == "NUMSUB":
+                    flat: List[Any] = []
+                    for ch, cnt in self.pubsub.numsub(*args[1:]):
+                        flat.append(ch)
+                        flat.append(str(cnt))
+                    return encode_array(flat)
+                elif subcmd == "NUMPAT":
+                    return encode_int(self.pubsub.numpat())
+                else:
+                    return encode_error(f"unknown subcommand '{subcmd}' for 'pubsub'")
 
             # ---------------- AOF Management ---------------- #
             elif cmd == "BGREWRITEAOF":
