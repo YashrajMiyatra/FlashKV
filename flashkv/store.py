@@ -698,6 +698,75 @@ class DataStore:
             return lst[index]
         return None
 
+    def ltrim(self, key: str, start: int, stop: int) -> bool:
+        """Trim a list to only contain elements within the specified [start, stop] range."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return True
+        if entry.data_type != "list":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        lst = entry.value
+        length = len(lst)
+        if start < 0:
+            start = max(length + start, 0)
+        if stop < 0:
+            stop = length + stop
+        if start > stop or start >= length or stop < 0:
+            del self._data[key]
+            return True
+        entry.value = lst[start : stop + 1]
+        return True
+
+    def lset(self, key: str, index: int, value: str) -> bool:
+        """Set the list element at index to value."""
+        entry = self._get_entry(key)
+        if entry is None:
+            raise ValueError("no such key")
+        if entry.data_type != "list":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        lst = entry.value
+        length = len(lst)
+        pos = length + index if index < 0 else index
+        if pos < 0 or pos >= length:
+            raise ValueError("index out of range")
+        lst[pos] = str(value)
+        return True
+
+    def lrem(self, key: str, count: int, value: str) -> int:
+        """Remove elements equal to value from a list according to count semantics."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return 0
+        if entry.data_type != "list":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        target = str(value)
+        lst = entry.value
+        removed = 0
+        if count == 0:
+            new_lst = [x for x in lst if x != target]
+            removed = len(lst) - len(new_lst)
+            entry.value = new_lst
+        elif count > 0:
+            new_lst = []
+            for x in lst:
+                if x == target and removed < count:
+                    removed += 1
+                else:
+                    new_lst.append(x)
+            entry.value = new_lst
+        else:
+            limit = -count
+            new_lst_rev = []
+            for x in reversed(lst):
+                if x == target and removed < limit:
+                    removed += 1
+                else:
+                    new_lst_rev.append(x)
+            entry.value = list(reversed(new_lst_rev))
+        if not entry.value:
+            del self._data[key]
+        return removed
+
     # ------------------ Hashes ------------------ #
 
     def hset(self, key: str, mapping: Dict[str, str]) -> int:

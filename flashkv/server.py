@@ -366,6 +366,39 @@ class FlashKVServer:
                     self.aof.append_command(parts)
                 return encode_bulk_string(item)
 
+            elif cmd == "LTRIM":
+                if len(args) != 3:
+                    return encode_error("wrong number of arguments for 'ltrim' command")
+                try:
+                    self.store.ltrim(args[0], int(args[1]), int(args[2]))
+                except (ValueError, TypeError) as e:
+                    return encode_error(str(e))
+                if self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_simple_string("OK")
+
+            elif cmd == "LSET":
+                if len(args) != 3:
+                    return encode_error("wrong number of arguments for 'lset' command")
+                try:
+                    self.store.lset(args[0], int(args[1]), args[2])
+                except (ValueError, TypeError) as e:
+                    return encode_error(str(e))
+                if self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_simple_string("OK")
+
+            elif cmd == "LREM":
+                if len(args) != 3:
+                    return encode_error("wrong number of arguments for 'lrem' command")
+                try:
+                    removed = self.store.lrem(args[0], int(args[1]), args[2])
+                except (ValueError, TypeError) as e:
+                    return encode_error(str(e))
+                if removed > 0 and self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_int(removed)
+
             # ---------------- Hashes ---------------- #
             elif cmd == "HSET":
                 if len(args) < 3:
