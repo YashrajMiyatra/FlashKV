@@ -405,6 +405,37 @@ class DataStore:
             raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
         return len(str(entry.value))
 
+    def append(self, key: str, value: str) -> int:
+        """Appends value to existing string key (or sets it if missing). Returns new string length."""
+        entry = self._get_entry(key)
+        if entry is None:
+            self.set(key, value)
+            return len(value)
+        if entry.data_type != "string":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        entry.value = str(entry.value) + value
+        return len(entry.value)
+
+    def getdel(self, key: str) -> Optional[str]:
+        """Gets the string value of key and deletes the key atomically."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return None
+        if entry.data_type != "string":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        val = str(entry.value)
+        del self._data[key]
+        return val
+
+    def getset(self, key: str, value: str) -> Optional[str]:
+        """Atomically sets key to value and returns the old string value stored at key."""
+        entry = self._get_entry(key)
+        if entry is not None and entry.data_type != "string":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        old_val = str(entry.value) if entry is not None else None
+        self.set(key, value)
+        return old_val
+
     def setrange(self, key: str, offset: int, value: str) -> int:
         if offset < 0:
             raise ValueError("offset is out of range, must be non-negative")
