@@ -181,6 +181,30 @@ class FlashKVServer:
                     self.aof.append_command(parts)
                 return encode_simple_string("OK")
 
+            elif cmd == "APPEND":
+                if len(args) != 2:
+                    return encode_error("wrong number of arguments for 'append' command")
+                new_len = self.store.append(args[0], args[1])
+                if self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_int(new_len)
+
+            elif cmd == "GETDEL":
+                if len(args) != 1:
+                    return encode_error("wrong number of arguments for 'getdel' command")
+                val = self.store.getdel(args[0])
+                if val is not None and self.aof.enabled:
+                    self.aof.append_command(["DEL", args[0]])
+                return encode_bulk_string(val)
+
+            elif cmd == "GETSET":
+                if len(args) != 2:
+                    return encode_error("wrong number of arguments for 'getset' command")
+                old_val = self.store.getset(args[0], args[1])
+                if self.aof.enabled:
+                    self.aof.append_command(["SET", args[0], args[1]])
+                return encode_bulk_string(old_val)
+
             elif cmd == "DEL":
                 if not args:
                     return encode_error("wrong number of arguments for 'del' command")
