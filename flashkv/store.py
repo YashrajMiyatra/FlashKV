@@ -1309,4 +1309,124 @@ class DataStore:
             del entry.value[m]
         return len(to_remove)
 
+    # ------------------ Streams ------------------ #
+
+    def _parse_stream_id(self, entry_id: str, is_end: bool = False) -> Tuple[int, int]:
+        if entry_id == "-":
+            return (0, 0)
+        if entry_id == "+":
+            return (10**18, 10**18)
+        if "-" in entry_id:
+            ms_s, seq_s = entry_id.split("-", 1)
+            return int(ms_s), int(seq_s)
+        ms = int(entry_id)
+        return (ms, 10**18 if is_end else 0)
+
+    def xadd(
+        self, key: str, entry_id: str, fields: Dict[str, str], maxlen: Optional[int] = None
+    ) -> str:
+        """
+        Appends an entry to a Redis stream stored at key.
+        Supports '*' auto-ID generation (<ms>-<seq>) or explicit monotonic '<ms>-<seq>' IDs.
+        """
+        if not fields:
+            raise ValueError("wrong number of arguments for 'xadd' command")
+
+        entry = self._get_entry(key)
+        if entry is None:
+            stream_items: List[Tuple[str, Dict[str, str]]] = []
+            self._maybe_evict(key)
+            self._data[key] = StoreEntry(stream_items, "stream")
+        else:
+            if entry.data_type != "stream":
+                raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+            stream_items = entry.value
+
+        last_ms, last_seq = (0, 0)
+        if stream_items:
+            last_ms, last_seq = self._parse_stream_id(stream_items[-1][0])
+
+        if entry_id == "*":
+            now_ms = int(time.time() * 1000)
+            if now_ms < last_ms:
+                now_ms = last_ms
+            if now_ms == last_ms:
+                new_id = f"{now_ms}-{last_seq + 1}"
+            else:
+                new_id = f"{now_ms}-0"
+        else:
+            if "-" not in entry_id:
+                raise ValueError("Invalid stream ID specified as stream command argument")
+            new_ms, new_seq = self._parse_stream_id(entry_id)
+            if new_ms == 0 and new_seq == 0:
+                raise ValueError("The ID specified in XADD must be greater than 0-0")
+            if stream_items and (new_ms, new_seq) <= (last_ms, last_seq):
+                raise ValueError(
+                    "The ID specified in XADD is equal or smaller than the target stream top item"
+                )
+            new_id = f"{new_ms}-{new_seq}"
+
+        copied = {str(k): str(v) for k, v in fields.items()}
+        stream_items.append((new_id, copied))
+
+        if maxlen is not None and maxlen >= 0 and len(stream_items) > maxlen:
+            del stream_items[: len(stream_items) - maxlen]
+
+        return new_id
+
+    def xlen(self, key: str) -> int:
+        """Returns the number of entries inside a stream."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return 0
+        if entry.data_type != "stream":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        return len(entry.value)
+
+    def _query_stream(
+        self, key: str, start: str, end: str, count: Optional[int] = None, reverse: bool = False
+    ) -> List[Tuple[str, Dict[str, str]]]:
+        entry = self._get_entry(key)
+        if entry is None:
+            return []
+        if entry.data_type != "stream":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+
+        lo = self._parse_stream_id(start, is_end=False)
+        hi = self._parse_stream_id(end, is_end=True)
+
+        matched = []
+        items = reversed(entry.value) if reverse else entry.value
+        for item_id, fields in items:
+            parsed = self._parse_stream_id(item_id)
+            if lo <= parsed <= hi:
+                matched.append((item_id, dict(fields)))
+                if count is not None and len(matched) >= count:
+                    break
+        return matched
+
+    def xrange(
+        self, key: str, start: str = "-", end: str = "+", count: Optional[int] = None
+    ) -> List[Tuple[str, Dict[str, str]]]:
+        """Returns stream entries within [start, end] ID range in ascending order."""
+        return self._query_stream(key, start, end, count=count, reverse=False)
+
+    def xrevrange(
+        self, key: str, end: str = "+", start: str = "-", count: Optional[int] = None
+    ) -> List[Tuple[str, Dict[str, str]]]:
+        """Returns stream entries within [end, start] ID range in descending order."""
+        return self._query_stream(key, start, end, count=count, reverse=True)
+
+    def xdel(self, key: str, *entry_ids: str) -> int:
+        """Removes specified entry IDs from a stream and returns number deleted."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return 0
+        if entry.data_type != "stream":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        targets = set(entry_ids)
+        before = len(entry.value)
+        entry.value[:] = [(eid, f) for eid, f in entry.value if eid not in targets]
+        return before - len(entry.value)
+
 
