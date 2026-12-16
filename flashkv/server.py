@@ -598,6 +598,57 @@ class FlashKVServer:
                 else:
                     return encode_error(f"unknown subcommand '{subcmd}' for 'pubsub'")
 
+            # ---------------- Streams ---------------- #
+            elif cmd == "XADD":
+                if len(args) < 4:
+                    return encode_error("wrong number of arguments for 'xadd' command")
+                key = args[0]
+                idx = 1
+                maxlen: Optional[int] = None
+                if args[idx].upper() == "MAXLEN" and idx + 1 < len(args):
+                    maxlen = int(args[idx + 1])
+                    idx += 2
+                entry_id = args[idx]
+                kv_args = args[idx + 1 :]
+                if not kv_args or len(kv_args) % 2 != 0:
+                    return encode_error("wrong number of arguments for 'xadd' command")
+                fields = {kv_args[i]: kv_args[i + 1] for i in range(0, len(kv_args), 2)}
+                assigned_id = self.store.xadd(key, entry_id, fields, maxlen=maxlen)
+                if self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_bulk_string(assigned_id)
+
+            elif cmd == "XLEN":
+                if len(args) != 1:
+                    return encode_error("wrong number of arguments for 'xlen' command")
+                return encode_int(self.store.xlen(args[0]))
+
+            elif cmd == "XRANGE":
+                if len(args) < 3:
+                    return encode_error("wrong number of arguments for 'xrange' command")
+                count = int(args[4]) if len(args) >= 5 and args[3].upper() == "COUNT" else None
+                entries = self.store.xrange(args[0], args[1], args[2], count=count)
+                return encode_value(
+                    [[eid, [k_or_v for pair in f.items() for k_or_v in pair]] for eid, f in entries]
+                )
+
+            elif cmd == "XREVRANGE":
+                if len(args) < 3:
+                    return encode_error("wrong number of arguments for 'xrevrange' command")
+                count = int(args[4]) if len(args) >= 5 and args[3].upper() == "COUNT" else None
+                entries = self.store.xrevrange(args[0], args[1], args[2], count=count)
+                return encode_value(
+                    [[eid, [k_or_v for pair in f.items() for k_or_v in pair]] for eid, f in entries]
+                )
+
+            elif cmd == "XDEL":
+                if len(args) < 2:
+                    return encode_error("wrong number of arguments for 'xdel' command")
+                deleted = self.store.xdel(args[0], *args[1:])
+                if deleted > 0 and self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_int(deleted)
+
             # ---------------- AOF Management ---------------- #
             elif cmd == "BGREWRITEAOF":
                 success = self.aof.rewrite(self.dump_state_for_aof)
