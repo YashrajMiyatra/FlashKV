@@ -800,6 +800,39 @@ class DataStore:
         entry.value[field] = str(val)
         return val
 
+    def hmget(self, key: str, *fields: str) -> List[Optional[str]]:
+        """Get values associated with multiple specified hash fields."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return [None for _ in fields]
+        if entry.data_type != "hash":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        return [entry.value.get(field) for field in fields]
+
+    def hsetnx(self, key: str, field: str, value: str) -> int:
+        """Set hash field value only if the field does not already exist."""
+        entry = self._get_entry(key)
+        if entry is None:
+            self._maybe_evict(key)
+            entry = StoreEntry({}, "hash")
+            self._data[key] = entry
+        elif entry.data_type != "hash":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        if field in entry.value:
+            return 0
+        entry.value[field] = str(value)
+        return 1
+
+    def hstrlen(self, key: str, field: str) -> int:
+        """Return the string length of the value associated with a hash field."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return 0
+        if entry.data_type != "hash":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        val = entry.value.get(field)
+        return len(val) if val is not None else 0
+
     # ------------------ Sets ------------------ #
 
     def sadd(self, key: str, *members: str) -> int:

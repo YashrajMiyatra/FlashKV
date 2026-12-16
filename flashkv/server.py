@@ -398,6 +398,25 @@ class FlashKVServer:
                     self.aof.append_command(parts)
                 return encode_int(count)
 
+            elif cmd == "HMGET":
+                if len(args) < 2:
+                    return encode_error("wrong number of arguments for 'hmget' command")
+                vals = self.store.hmget(args[0], *args[1:])
+                return encode_array(vals)
+
+            elif cmd == "HSETNX":
+                if len(args) != 3:
+                    return encode_error("wrong number of arguments for 'hsetnx' command")
+                res = self.store.hsetnx(args[0], args[1], args[2])
+                if res == 1 and self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_int(res)
+
+            elif cmd == "HSTRLEN":
+                if len(args) != 2:
+                    return encode_error("wrong number of arguments for 'hstrlen' command")
+                return encode_int(self.store.hstrlen(args[0], args[1]))
+
             # ---------------- Sets ---------------- #
             elif cmd == "SADD":
                 if len(args) < 2:
