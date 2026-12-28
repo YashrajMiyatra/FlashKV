@@ -516,6 +516,28 @@ class FlashKVServer:
                     self.aof.append_command(parts)
                 return encode_int(count)
 
+            elif cmd == "SPOP":
+                if len(args) not in (1, 2):
+                    return encode_error("wrong number of arguments for 'spop' command")
+                count = int(args[1]) if len(args) == 2 else None
+                res = self.store.spop(args[0], count=count)
+                if isinstance(res, list):
+                    if res and self.aof.enabled:
+                        self.aof.append_command(["SREM", args[0], *res])
+                    return encode_array(res)
+                if res is not None and self.aof.enabled:
+                    self.aof.append_command(["SREM", args[0], res])
+                return encode_bulk_string(res)
+
+            elif cmd == "SRANDMEMBER":
+                if len(args) not in (1, 2):
+                    return encode_error("wrong number of arguments for 'srandmember' command")
+                count = int(args[1]) if len(args) == 2 else None
+                res = self.store.srandmember(args[0], count=count)
+                if isinstance(res, list):
+                    return encode_array(res)
+                return encode_bulk_string(res)
+
             elif cmd == "SCARD":
                 if len(args) != 1:
                     return encode_error("wrong number of arguments for 'scard' command")
