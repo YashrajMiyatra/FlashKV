@@ -205,6 +205,50 @@ class FlashKVServer:
                     self.aof.append_command(["SET", args[0], args[1]])
                 return encode_bulk_string(old_val)
 
+            elif cmd == "GETEX":
+                if not args:
+                    return encode_error("wrong number of arguments for 'getex' command")
+                key = args[0]
+                ex = px = exat = pxat = None
+                persist = False
+                i = 1
+                while i < len(args):
+                    opt = args[i].upper()
+                    if opt in ("EX", "PX", "EXAT", "PXAT"):
+                        if i + 1 >= len(args):
+                            return encode_error("syntax error")
+                        val_num = float(args[i + 1])
+                        if opt == "EX":
+                            ex = val_num
+                        elif opt == "PX":
+                            px = val_num
+                        elif opt == "EXAT":
+                            exat = val_num
+                        else:
+                            pxat = val_num
+                        i += 2
+                    elif opt == "PERSIST":
+                        persist = True
+                        i += 1
+                    else:
+                        return encode_error("syntax error")
+
+                val = self.store.getex(key, ex=ex, px=px, exat=exat, pxat=pxat, persist=persist)
+                if val is not None and self.aof.enabled:
+                    if persist:
+                        self.aof.append_command(["PERSIST", key])
+                    elif ex is not None:
+                        self.aof.append_command(["EXPIRE", key, str(ex)])
+                    elif px is not None:
+                        self.aof.append_command(["PEXPIRE", key, str(px)])
+                    elif exat is not None:
+                        rel_ms = max(1, int((exat - time.time()) * 1000))
+                        self.aof.append_command(["PEXPIRE", key, str(rel_ms)])
+                    elif pxat is not None:
+                        rel_ms = max(1, int(pxat - time.time() * 1000))
+                        self.aof.append_command(["PEXPIRE", key, str(rel_ms)])
+                return encode_bulk_string(val)
+
             elif cmd == "DEL":
                 if not args:
                     return encode_error("wrong number of arguments for 'del' command")
