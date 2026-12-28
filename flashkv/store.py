@@ -993,6 +993,15 @@ class DataStore:
             return 0
         return 1 if member in entry.value else 0
 
+    def smismember(self, key: str, *members: str) -> List[int]:
+        """Returns whether each member exists in the set stored at key (1 or 0)."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return [0] * len(members)
+        if entry.data_type != "set":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        return [1 if m in entry.value else 0 for m in members]
+
     def sinter(self, *keys: str) -> List[str]:
         if not keys:
             return []
@@ -1006,6 +1015,15 @@ class DataStore:
             sets.append(entry.value)
         res = set.intersection(*sets)
         return sorted(list(res))
+
+    def sintercard(self, *keys: str, limit: int = 0) -> int:
+        """Returns the cardinality of the set intersection, optionally capped by limit."""
+        if limit < 0:
+            raise ValueError("limit can't be negative")
+        if not keys:
+            return 0
+        count = len(self.sinter(*keys))
+        return min(count, limit) if limit > 0 else count
 
     def sunion(self, *keys: str) -> List[str]:
         res: set = set()

@@ -526,10 +526,33 @@ class FlashKVServer:
                     return encode_error("wrong number of arguments for 'sismember' command")
                 return encode_int(self.store.sismember(args[0], args[1]))
 
+            elif cmd == "SMISMEMBER":
+                if len(args) < 2:
+                    return encode_error("wrong number of arguments for 'smismember' command")
+                return encode_array(self.store.smismember(args[0], *args[1:]))
+
             elif cmd == "SINTER":
                 if len(args) < 1:
                     return encode_error("wrong number of arguments for 'sinter' command")
                 return encode_array(self.store.sinter(*args))
+
+            elif cmd == "SINTERCARD":
+                if len(args) < 2:
+                    return encode_error("wrong number of arguments for 'sintercard' command")
+                numkeys = int(args[0])
+                if numkeys < 1:
+                    return encode_error("numkeys should be greater than 0")
+                if len(args) < 1 + numkeys:
+                    return encode_error("Number of keys can't be greater than number of args")
+                keys = args[1:1 + numkeys]
+                limit = 0
+                extra = args[1 + numkeys:]
+                if extra:
+                    if len(extra) == 2 and extra[0].upper() == "LIMIT":
+                        limit = int(extra[1])
+                    else:
+                        return encode_error("syntax error")
+                return encode_int(self.store.sintercard(*keys, limit=limit))
 
             elif cmd == "SUNION":
                 if len(args) < 1:
