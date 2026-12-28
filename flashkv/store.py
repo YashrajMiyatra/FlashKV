@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import os
+import random
 import tempfile
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
@@ -980,6 +981,52 @@ class DataStore:
                 entry.value.remove(m)
                 removed += 1
         return removed
+
+    def spop(self, key: str, count: Optional[int] = None) -> Union[Optional[str], List[str]]:
+        """Removes and returns one or more random elements from a set."""
+        if count is not None and count < 0:
+            raise ValueError("value is out of range, must be positive")
+        entry = self._get_entry(key)
+        if entry is None:
+            return [] if count is not None else None
+        if entry.data_type != "set":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        if not entry.value:
+            return [] if count is not None else None
+
+        if count is None:
+            picked = random.choice(tuple(entry.value))
+            entry.value.remove(picked)
+            if not entry.value:
+                del self._data[key]
+            return picked
+
+        sample_size = min(count, len(entry.value))
+        picked_list = random.sample(list(entry.value), sample_size)
+        for item in picked_list:
+            entry.value.remove(item)
+        if not entry.value:
+            del self._data[key]
+        return picked_list
+
+    def srandmember(self, key: str, count: Optional[int] = None) -> Union[Optional[str], List[str]]:
+        """Returns one or more random elements from a set without removing them."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return [] if count is not None else None
+        if entry.data_type != "set":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        if not entry.value:
+            return [] if count is not None else None
+
+        if count is None:
+            return random.choice(tuple(entry.value))
+        if count == 0:
+            return []
+        pool = list(entry.value)
+        if count > 0:
+            return random.sample(pool, min(count, len(pool)))
+        return random.choices(pool, k=abs(count))
 
     def scard(self, key: str) -> int:
         entry = self._get_entry(key)
