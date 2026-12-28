@@ -436,6 +436,50 @@ class DataStore:
         self.set(key, value)
         return old_val
 
+    def getex(
+        self,
+        key: str,
+        ex: Optional[float] = None,
+        px: Optional[float] = None,
+        exat: Optional[float] = None,
+        pxat: Optional[float] = None,
+        persist: bool = False,
+    ) -> Optional[str]:
+        """Gets the string value of key and optionally updates or clears its expiration."""
+        opts = sum([
+            ex is not None,
+            px is not None,
+            exat is not None,
+            pxat is not None,
+            bool(persist),
+        ])
+        if opts > 1:
+            raise ValueError("syntax error: only one expiration option is allowed")
+        for opt_val in (ex, px, exat, pxat):
+            if opt_val is not None and opt_val <= 0:
+                raise ValueError("invalid expire time in 'getex' command")
+
+        entry = self._get_entry(key)
+        if entry is None:
+            self.stats["keyspace_misses"] += 1
+            return None
+        if entry.data_type != "string":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+
+        self.stats["keyspace_hits"] += 1
+        if ex is not None:
+            entry.expires_at = time.time() + float(ex)
+        elif px is not None:
+            entry.expires_at = time.time() + (float(px) / 1000.0)
+        elif exat is not None:
+            entry.expires_at = float(exat)
+        elif pxat is not None:
+            entry.expires_at = float(pxat) / 1000.0
+        elif persist:
+            entry.expires_at = None
+
+        return str(entry.value)
+
     def setrange(self, key: str, offset: int, value: str) -> int:
         if offset < 0:
             raise ValueError("offset is out of range, must be non-negative")
