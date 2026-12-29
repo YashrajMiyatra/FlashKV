@@ -165,11 +165,11 @@ FlashKV comes with a built-in dark mode dashboard built with vanilla modern HTML
 | Category | Commands |
 |----------|----------|
 | **Server** | `PING`, `ECHO`, `INFO`, `COMMAND`, `DBSIZE`, `FLUSHDB` |
-| **Strings** | `GET`, `SET` (with `EX`, `PX`, `NX`, `XX`), `DEL`, `EXISTS`, `INCR`, `DECR`, `INCRBY`, `DECRBY`, `MGET`, `MSET` |
+| **Strings** | `GET`, `SET` (`EX`, `PX`, `NX`, `XX`), `GETDEL`, `GETSET`, `GETEX`, `APPEND`, `SETRANGE`, `GETRANGE`, `DEL`, `EXISTS`, `INCR`, `DECR`, `INCRBY`, `DECRBY`, `MGET`, `MSET`, `MSETNX` |
 | **Keys & TTL** | `EXPIRE`, `PEXPIRE`, `TTL`, `PTTL`, `PERSIST`, `KEYS`, `TYPE` |
-| **Lists** | `LPUSH`, `RPUSH`, `LPOP`, `RPOP`, `LLEN`, `LRANGE` |
-| **Hashes** | `HSET`, `HGET`, `HGETALL`, `HDEL` |
-| **Sets** | `SADD`, `SMEMBERS`, `SREM`, `SCARD`, `SISMEMBER`, `SINTER`, `SUNION`, `SDIFF` |
+| **Lists** | `LPUSH`, `RPUSH`, `LPOP`, `RPOP`, `LLEN`, `LRANGE`, `LTRIM`, `LSET`, `LREM` |
+| **Hashes** | `HSET`, `HGET`, `HGETALL`, `HDEL`, `HMGET`, `HSETNX`, `HSTRLEN` |
+| **Sets** | `SADD`, `SMEMBERS`, `SREM`, `SPOP`, `SRANDMEMBER`, `SCARD`, `SISMEMBER`, `SMISMEMBER`, `SINTER`, `SINTERCARD`, `SUNION`, `SDIFF` |
 | **Vector Engine** | `VADD`, `VSEARCH`, `VDEL`, `VINFO`, `VLIST` |
 | **Persistence** | `BGREWRITEAOF` |
 
@@ -206,7 +206,7 @@ Run the automated test suite:
 python3 -m unittest discover -s tests -v
 ```
 
-All 17 tests verify RESP protocol correctness, edge case parsing, TTL auto-expiration, data structures, vector math precision, and AOF recovery.
+All **116 unit tests** verify RESP protocol correctness, edge case parsing, TTL auto-expiration, data structures, vector math precision, and AOF recovery.
 
 ---
 
