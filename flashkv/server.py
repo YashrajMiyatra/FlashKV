@@ -716,6 +716,20 @@ class FlashKVServer:
                     return encode_bulk_string(None)
                 return encode_int(rank)
 
+            elif cmd == "ZREVRANK":
+                if len(args) != 2:
+                    return encode_error("wrong number of arguments for 'zrevrank' command")
+                rank = self.store.zrevrank(args[0], args[1])
+                if rank is None:
+                    return encode_bulk_string(None)
+                return encode_int(rank)
+
+            elif cmd == "ZMSCORE":
+                if len(args) < 2:
+                    return encode_error("wrong number of arguments for 'zmscore' command")
+                scores = self.store.zmscore(args[0], *args[1:])
+                return encode_array([str(s) if s is not None else None for s in scores])
+
             elif cmd == "ZINCRBY":
                 if len(args) != 3:
                     return encode_error("wrong number of arguments for 'zincrby' command")
