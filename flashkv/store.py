@@ -1414,6 +1414,30 @@ class DataStore:
                 return idx
         return None
 
+    def zrevrank(self, key: str, member: str) -> Optional[int]:
+        """Returns the 0-based rank of member in sorted set ordered from high to low score."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return None
+        if entry.data_type != "zset":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        if member not in entry.value:
+            return None
+        ordered = sorted(entry.value.items(), key=lambda kv: (-kv[1], kv[0]))
+        for idx, (m, _) in enumerate(ordered):
+            if m == member:
+                return idx
+        return None
+
+    def zmscore(self, key: str, *members: str) -> List[Optional[float]]:
+        """Returns scores for multiple members of a sorted set (None if missing)."""
+        entry = self._get_entry(key)
+        if entry is None:
+            return [None for _ in members]
+        if entry.data_type != "zset":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        return [entry.value.get(m) for m in members]
+
     def zincrby(self, key: str, increment: float, member: str) -> float:
         """Increments the score of member in the sorted set stored at key by increment."""
         entry = self._get_entry(key)
