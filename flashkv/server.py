@@ -494,6 +494,26 @@ class FlashKVServer:
                     return encode_error("wrong number of arguments for 'hstrlen' command")
                 return encode_int(self.store.hstrlen(args[0], args[1]))
 
+            elif cmd == "HEXISTS":
+                if len(args) != 2:
+                    return encode_error("wrong number of arguments for 'hexists' command")
+                return encode_int(1 if self.store.hexists(args[0], args[1]) else 0)
+
+            elif cmd == "HLEN":
+                if len(args) != 1:
+                    return encode_error("wrong number of arguments for 'hlen' command")
+                return encode_int(self.store.hlen(args[0]))
+
+            elif cmd == "HKEYS":
+                if len(args) != 1:
+                    return encode_error("wrong number of arguments for 'hkeys' command")
+                return encode_array(self.store.hkeys(args[0]))
+
+            elif cmd == "HVALS":
+                if len(args) != 1:
+                    return encode_error("wrong number of arguments for 'hvals' command")
+                return encode_array(self.store.hvals(args[0]))
+
             # ---------------- Sets ---------------- #
             elif cmd == "SADD":
                 if len(args) < 2:
