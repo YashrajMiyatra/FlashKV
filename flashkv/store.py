@@ -1072,6 +1072,25 @@ class DataStore:
         count = len(self.sinter(*keys))
         return min(count, limit) if limit > 0 else count
 
+    def smove(self, source: str, destination: str, member: str) -> int:
+        """Atomically moves member from source set to destination set, returning 1 if moved."""
+        src_entry = self._get_entry(source)
+        dst_entry = self._get_entry(destination)
+        if src_entry is not None and src_entry.data_type != "set":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        if dst_entry is not None and dst_entry.data_type != "set":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        if src_entry is None or member not in src_entry.value:
+            return 0
+        if source == destination:
+            return 1
+
+        src_entry.value.remove(member)
+        if not src_entry.value:
+            del self._data[source]
+        self.sadd(destination, member)
+        return 1
+
     def sunion(self, *keys: str) -> List[str]:
         res: set = set()
         for key in keys:

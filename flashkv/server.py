@@ -573,6 +573,15 @@ class FlashKVServer:
                     return encode_error("wrong number of arguments for 'smismember' command")
                 return encode_array(self.store.smismember(args[0], *args[1:]))
 
+            elif cmd == "SMOVE":
+                if len(args) != 3:
+                    return encode_error("wrong number of arguments for 'smove' command")
+                moved = self.store.smove(args[0], args[1], args[2])
+                if moved == 1 and args[0] != args[1] and self.aof.enabled:
+                    self.aof.append_command(["SREM", args[0], args[2]])
+                    self.aof.append_command(["SADD", args[1], args[2]])
+                return encode_int(moved)
+
             elif cmd == "SINTER":
                 if len(args) < 1:
                     return encode_error("wrong number of arguments for 'sinter' command")
