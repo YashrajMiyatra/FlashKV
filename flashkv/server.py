@@ -443,6 +443,26 @@ class FlashKVServer:
                     self.aof.append_command(parts)
                 return encode_int(removed)
 
+            elif cmd == "LINDEX":
+                if len(args) != 2:
+                    return encode_error("wrong number of arguments for 'lindex' command")
+                try:
+                    item = self.store.lindex(args[0], int(args[1]))
+                except (ValueError, TypeError) as e:
+                    return encode_error(str(e))
+                return encode_bulk_string(item)
+
+            elif cmd == "LINSERT":
+                if len(args) != 4:
+                    return encode_error("wrong number of arguments for 'linsert' command")
+                try:
+                    res = self.store.linsert(args[0], args[1], args[2], args[3])
+                except (ValueError, TypeError) as e:
+                    return encode_error(str(e))
+                if res > 0 and self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_int(res)
+
             # ---------------- Hashes ---------------- #
             elif cmd == "HSET":
                 if len(args) < 3:

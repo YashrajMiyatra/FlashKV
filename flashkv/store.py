@@ -812,6 +812,24 @@ class DataStore:
             del self._data[key]
         return removed
 
+    def linsert(self, key: str, position: str, pivot: str, value: str) -> int:
+        """Insert value before or after pivot in a list. Returns new length, -1 if pivot missing, or 0 if key missing."""
+        pos = position.upper()
+        if pos not in ("BEFORE", "AFTER"):
+            raise ValueError("syntax error")
+        entry = self._get_entry(key)
+        if entry is None:
+            return 0
+        if entry.data_type != "list":
+            raise TypeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        try:
+            idx = entry.value.index(str(pivot))
+        except ValueError:
+            return -1
+        insert_idx = idx if pos == "BEFORE" else idx + 1
+        entry.value.insert(insert_idx, str(value))
+        return len(entry.value)
+
     # ------------------ Hashes ------------------ #
 
     def hset(self, key: str, mapping: Dict[str, str]) -> int:
