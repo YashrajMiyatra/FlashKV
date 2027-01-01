@@ -343,6 +343,30 @@ class FlashKVServer:
                     self.aof.append_command(parts)
                 return encode_simple_string("OK")
 
+            elif cmd == "UNLINK":
+                if not args:
+                    return encode_error("wrong number of arguments for 'unlink' command")
+                count = self.store.unlink(*args)
+                if count > 0 and self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_int(count)
+
+            elif cmd == "TOUCH":
+                if not args:
+                    return encode_error("wrong number of arguments for 'touch' command")
+                return encode_int(self.store.touch(*args))
+
+            elif cmd == "RENAMENX":
+                if len(args) != 2:
+                    return encode_error("wrong number of arguments for 'renamenx' command")
+                try:
+                    res = self.store.renamenx(args[0], args[1])
+                except KeyError as e:
+                    return encode_error(str(e).strip("'"))
+                if res == 1 and self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_int(res)
+
             elif cmd in ("INCR", "DECR"):
                 if len(args) != 1:
                     return encode_error(f"wrong number of arguments for '{cmd.lower()}' command")
