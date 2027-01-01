@@ -249,6 +249,34 @@ class FlashKVServer:
                         self.aof.append_command(["PEXPIRE", key, str(rel_ms)])
                 return encode_bulk_string(val)
 
+            elif cmd == "STRLEN":
+                if len(args) != 1:
+                    return encode_error("wrong number of arguments for 'strlen' command")
+                try:
+                    return encode_int(self.store.strlen(args[0]))
+                except TypeError as e:
+                    return encode_error(str(e))
+
+            elif cmd == "GETRANGE":
+                if len(args) != 3:
+                    return encode_error("wrong number of arguments for 'getrange' command")
+                try:
+                    res = self.store.getrange(args[0], int(args[1]), int(args[2]))
+                except (ValueError, TypeError) as e:
+                    return encode_error(str(e))
+                return encode_bulk_string(res)
+
+            elif cmd == "SETRANGE":
+                if len(args) != 3:
+                    return encode_error("wrong number of arguments for 'setrange' command")
+                try:
+                    length = self.store.setrange(args[0], int(args[1]), args[2])
+                except (ValueError, TypeError) as e:
+                    return encode_error(str(e))
+                if self.aof.enabled:
+                    self.aof.append_command(parts)
+                return encode_int(length)
+
             elif cmd == "DEL":
                 if not args:
                     return encode_error("wrong number of arguments for 'del' command")
